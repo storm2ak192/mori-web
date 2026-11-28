@@ -937,7 +937,7 @@ downloadBtn.addEventListener("click", async () => {
       data = await scrapePinterest(url);
     } else if (url.includes("music.apple.com")) {
       data = await scrapeAppleMusic(url);
-    } else if (url.includes("facebook.com") || url.includes("fb.watch")) {
+    } else if (url.includes("facebook.com") || url.includes("fb.watch") || /(?:^|[/.])fb\.com(?:[/?#:]|$)/i.test(url)) {
       data = await scrapeFacebook(url);
     } else if (
       url.includes("xiaohongshu.com") ||
@@ -1021,15 +1021,8 @@ downloadBtn.addEventListener("click", async () => {
       // Auto-Clear Input Box
       autoClearInputBox();
 
-      // Auto Download Link if enabled
-      if (localStorage.getItem("mori_auto_download") === "true") {
-        setTimeout(() => {
-          const dlBtn = document.querySelector(
-            "#resultSection .dl-item, #resultSection .btn-download, #resultSection .dl-btn, #resultSection [data-url]",
-          );
-          if (dlBtn) dlBtn.click();
-        }, 500);
-      }
+      // Always require an explicit media/quality choice on every platform.
+      // No scraper result may trigger an automatic first-option download.
     } else {
       downloadBtn.removeEventListener("click", cancelAnalyzeHandler);
       const errMsg = data?.message || "Unknown error occurred.";

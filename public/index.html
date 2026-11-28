@@ -1114,6 +1114,45 @@
             </div>
             <input type="file" id="extractorFileInput" accept="video/*" class="hidden" />
 
+            <div class="tool-config-group">
+              <span class="tool-config-label">Silent Video (remove the audio track)</span>
+              <p class="dropzone-hint">Removes the audio track. Android saves MP4 without re-encoding; browser mode re-encodes a local WebM copy in real time.</p>
+              <button type="button" id="extractorMuteVideoBtn" class="tool-execute-btn">Create Silent Video</button>
+              <div id="extractorMuteLoader" class="tool-loader-card hidden">
+                <div class="tool-spinner"></div>
+                <span>Removing audio track without re-encoding...</span>
+              </div>
+              <p id="extractorMuteResult" class="tool-file-meta-info hidden"></p>
+            </div>
+
+            <div class="tool-config-group">
+              <span class="tool-config-label">Video Without Music (keep vocals)</span>
+              <p class="dropzone-hint">Separates vocals from music locally. Browser mode runs Spleeter in WebAssembly and records a WebM output in real time (video is re-encoded). Android uses its native processor. The 40 MB model is cached after first download; use short clips on low-memory phones.</p>
+              <button type="button" id="extractorSpleeterVideoBtn" class="tool-execute-btn">Create Video Without Music</button>
+              <div id="extractorSpleeterLoader" class="tool-loader-card hidden">
+                <div class="tool-spinner"></div>
+                <span>Preparing Spleeter and separating vocals...</span>
+              </div>
+              <p id="extractorSpleeterResult" class="tool-file-meta-info hidden"></p>
+            </div>
+
+            <div class="tool-config-group">
+              <span class="tool-config-label">Audio Without Music (vocals only)</span>
+              <p class="dropzone-hint">Creates a vocals-only WAV file using the same on-device Spleeter model.</p>
+              <button type="button" id="extractorSpleeterAudioBtn" class="tool-execute-btn">Extract Vocals Only</button>
+              <div id="extractorSpleeterAudioLoader" class="tool-loader-card hidden">
+                <div class="tool-spinner"></div>
+                <span>Loading local Spleeter model...</span>
+              </div>
+              <div id="extractorSpleeterAudioResult" class="tool-result-card hidden">
+                <audio id="extractorSpleeterAudioPreview" controls></audio>
+                <div class="sflgl-action-row">
+                  <button type="button" id="extractorSpleeterAudioSaveBtn" class="tool-btn-primary">Save Vocals Audio</button>
+                </div>
+                <p id="extractorSpleeterAudioDetails" class="tool-file-meta-info"></p>
+              </div>
+            </div>
+
             <!-- Video Options Card -->
             <div id="extractorOptionsCard" class="tool-result-card hidden">
               <div class="tool-video-preview-wrap">
@@ -3639,25 +3678,17 @@
                   <label for="saveToPhotosToggle"></label>
                 </div>
               </div>
-              <!-- Auto-Download Link -->
-              <div class="settings-item">
+              <!-- Auto-Download Link -->              <div class="settings-item">
                 <div class="item-label">
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="18"
-                    height="18"
-                    fill="currentColor"
-                  >
-                    <path
-                      d="M13 11.33L18 18H6l5-6.67V4h2v7.33zM12 2c-1.1 0-2 .9-2 2v7.33L5 18c-.67.89-.03 2.15 1.1 2.15h11.8c1.13 0 1.77-1.26 1.1-2.15L14 11.33V4c0-1.1-.9-2-2-2z"
-                    />
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                    <path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z"/>
                   </svg>
-                  <span data-i18n="label-autodownload">Auto-Download Link</span>
+                  <div>
+                    <span>Manual Media Selection</span>
+                    <small class="dropzone-hint">Choose the format and quality before each download</small>
+                  </div>
                 </div>
-                <div class="toggle-switch">
-                  <input type="checkbox" id="autoDownloadToggle" />
-                  <label for="autoDownloadToggle"></label>
-                </div>
+                <span class="status-badge">ON</span>
               </div>
               <!-- Auto-Retry Download -->
               <div class="settings-item">

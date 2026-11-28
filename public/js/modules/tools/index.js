@@ -14,6 +14,7 @@ import { findTikTokUser } from "./tiktokFinder.js";
 import { searchAnimeScene, formatTimestamp } from "./animeSearch.js";
 import { convertImage } from "./imageConverter.js";
 import { extractAudioFromVideoFile } from "./audioExtractor.js";
+import { separateVideoAudioFile, recordVideoFromFile } from "./spleeterWeb.js";
 import { convertVideoFps, getVideoInfo } from "./fpsConverter.js";
 import { compressVideo, estimateCompressedSize } from "./videoCompressor.js";
 import { compressPdfFile } from "./pdfCompressor.js";
@@ -1329,19 +1330,51 @@ function initExtractorController() {
   const previewVideo = document.getElementById("extractorPreviewVideo");
   const videoName = document.getElementById("extractorVideoName");
   const videoDetails = document.getElementById("extractorVideoDetails");
-  const channelChips = document.querySelectorAll(
-    "#extractorChannelChips .tool-chip",
-  );
+  const channelChips = document.querySelectorAll("#extractorChannelChips .tool-chip");
   const runBtn = document.getElementById("extractorRunBtn");
   const loader = document.getElementById("extractorLoader");
   const resultCard = document.getElementById("extractorResultCard");
   const resultAudio = document.getElementById("extractorResultAudio");
   const resultDetails = document.getElementById("extractorResultDetails");
   const saveBtn = document.getElementById("extractorSaveBtn");
+  const muteVideoBtn = document.getElementById("extractorMuteVideoBtn");
+  const muteVideoLoader = document.getElementById("extractorMuteLoader");
+  const muteVideoResult = document.getElementById("extractorMuteResult");
+  const spleeterVideoBtn = document.getElementById("extractorSpleeterVideoBtn");
+  const spleeterVideoLoader = document.getElementById("extractorSpleeterLoader");
+  const spleeterVideoResult = document.getElementById("extractorSpleeterResult");
+  const spleeterAudioBtn = document.getElementById("extractorSpleeterAudioBtn");
+  const spleeterAudioLoader = document.getElementById("extractorSpleeterAudioLoader");
+  const spleeterAudioResult = document.getElementById("extractorSpleeterAudioResult");
+  const spleeterAudioPreview = document.getElementById("extractorSpleeterAudioPreview");
+  const spleeterAudioDetails = document.getElementById("extractorSpleeterAudioDetails");
+  const spleeterAudioSaveBtn = document.getElementById("extractorSpleeterAudioSaveBtn");
 
   let selectedVideoFile = null;
   let selectedChannels = "stereo";
   let extractedAudioBlob = null;
+  let spleeterAudioBlob = null;
+
+  function downloadProcessedBlob(blob, fileName) {
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+    showToast("Downloaded: " + fileName);
+  }
+
+  function setProcessingMessage(loaderElement, message) {
+    const label = loaderElement?.querySelector("span");
+    if (label) label.textContent = message;
+  }
+
+  function getSelectedBaseName() {
+    return (selectedVideoFile?.name || "Mori video").replace(/\.[^/.]+$/, "");
+  }
 
   dropzone?.addEventListener("click", () => {
     triggerHaptic("light");
@@ -1369,7 +1402,9 @@ function initExtractorController() {
 
   function handleVideoSelected(file) {
     selectedVideoFile = file;
-    const url = trackObjectUrl(URL.createObjectURL(file));
+    resultAudio?.classList.remove("hidden");
+    saveBtn?.classList.remove("hidden");
+    const url = URL.createObjectURL(file);
     if (previewVideo) {
       previewVideo.src = url;
     }
@@ -1381,6 +1416,10 @@ function initExtractorController() {
     }
     optionsCard?.classList.remove("hidden");
     resultCard?.classList.add("hidden");
+    muteVideoResult?.classList.add("hidden");
+    spleeterVideoResult?.classList.add("hidden");
+    spleeterAudioResult?.classList.add("hidden");
+    spleeterAudioBlob = null;
   }
 
   channelChips.forEach((chip) => {
@@ -1393,11 +1432,58 @@ function initExtractorController() {
   });
 
   runBtn?.addEventListener("click", async () => {
-    if (!selectedVideoFile) return;
+    const nativeAudioAvailable = !!(window.MoriMainBridge?.pickAudioTrack && window.Capacitor?.isNativePlatform?.());
+    if (!selectedVideoFile && !nativeAudioAvailable) return;
     triggerHaptic("medium");
 
     runBtn.disabled = true;
     loader?.classList.remove("hidden");
+
+    if (window.MoriMainBridge?.pickAudioTrack && window.Capacitor?.isNativePlatform?.()) {
+      window.__moriNativeAudioCallbacks = window.__moriNativeAudioCallbacks || {};
+      const callbackId = "native_audio_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+      window.__moriNativeAudioCallbacks[callbackId] = (rawResult) => {
+        let result;
+        try { result = typeof rawResult === "string" ? JSON.parse(rawResult) : rawResult; }
+        catch (_) { result = { success: false, error: "Invalid response from Android." }; }
+        runBtn.disabled = false;
+        loader?.classList.add("hidden");
+        if (result?.success) {
+          const savedPath = result.location || result.uri || "";
+          const baseName = (result.fileName || "Mori audio").replace(/\\.[^/.]+$/, "");
+          window.dispatchEvent(new CustomEvent("mori_file_saved", {
+            detail: {
+              url: "mori-tool://audio-extractor/" + Date.now() + "/" + encodeURIComponent(result.fileName || "audio.m4a"),
+              sourceUrl: "mori-tool://audio-extractor",
+              path: savedPath,
+              uri: result.uri || savedPath,
+              title: baseName,
+              type: "MP3"
+            }
+          }));
+          if (resultAudio) {
+            resultAudio.pause?.();
+            resultAudio.removeAttribute("src");
+            resultAudio.classList.add("hidden");
+          }
+          saveBtn?.classList.add("hidden");
+          if (resultDetails) resultDetails.textContent = "Saved to Mori Music library · " + (result.durationUs ? formatTimestamp(result.durationUs / 1000000) + " · " : "") + formatBytes(result.size || 0) + " · M4A/AAC (direct copy when compatible; otherwise device decoding and re-encoding)";
+          resultCard?.classList.remove("hidden");
+          showToast("Audio extracted and saved to Mori library.");
+        } else if (!result?.cancelled) {
+          showToast(result?.error || "Could not extract audio.");
+        }
+      };
+      try {
+        window.MoriMainBridge.pickAudioTrack(callbackId);
+      } catch (error) {
+        delete window.__moriNativeAudioCallbacks[callbackId];
+        runBtn.disabled = false;
+        loader?.classList.add("hidden");
+        showToast(error?.message || "Could not open video picker.");
+      }
+      return;
+    }
 
     try {
       const res = await extractAudioFromVideoFile(selectedVideoFile, {
@@ -1406,29 +1492,215 @@ function initExtractorController() {
 
       extractedAudioBlob = res.blob;
       if (resultAudio) {
-        resultAudio.src = trackObjectUrl(URL.createObjectURL(res.blob));
+        resultAudio.src = URL.createObjectURL(res.blob);
       }
       if (resultDetails) {
         resultDetails.textContent = `${formatTimestamp(res.duration)} · ${formatBytes(res.audioSize)} · ${(res.sampleRate / 1000).toFixed(1)} kHz WAV`;
       }
 
       resultCard?.classList.remove("hidden");
-      showToast(t("toast-audio-extracted"));
+      showToast("Audio extracted successfully!");
     } catch (err) {
-      showToast(err.message || t("err-extract-audio"));
+      showToast(err.message || "Failed to extract audio");
     } finally {
       runBtn.disabled = false;
       loader?.classList.add("hidden");
     }
   });
 
+
+  muteVideoBtn?.addEventListener("click", async () => {
+    const isNative = !!(window.MoriMainBridge?.pickSilentVideo && window.Capacitor?.isNativePlatform?.());
+    if (!isNative && !selectedVideoFile) {
+      showToast("Choose a video file first.");
+      fileInput?.click();
+      return;
+    }
+    triggerHaptic("medium");
+    muteVideoBtn.disabled = true;
+    muteVideoLoader?.classList.remove("hidden");
+    muteVideoResult?.classList.add("hidden");
+
+    if (isNative) {
+      window.__moriSilentVideoCallbacks = window.__moriSilentVideoCallbacks || {};
+      const callbackId = "silent_video_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+      window.__moriSilentVideoCallbacks[callbackId] = (rawResult) => {
+        let result;
+        try { result = typeof rawResult === "string" ? JSON.parse(rawResult) : rawResult; }
+        catch (_) { result = { success: false, error: "Invalid response from Android." }; }
+        muteVideoBtn.disabled = false;
+        muteVideoLoader?.classList.add("hidden");
+        if (result?.success) {
+          const message = "Saved " + (result.fileName || "silent video") + " to Movies/Mori/Silent Videos";
+          if (muteVideoResult) { muteVideoResult.textContent = message; muteVideoResult.classList.remove("hidden"); }
+          window.dispatchEvent(new CustomEvent("mori_file_saved", {
+            detail: {
+              url: "mori-tool://silent-video/" + Date.now() + "/" + encodeURIComponent(result.fileName || "silent-video.mp4"),
+              sourceUrl: "mori-tool://silent-video", path: result.location || "",
+              uri: result.location || "", title: result.fileName || "Silent video", type: "VIDEO"
+            }
+          }));
+          showToast("Silent video created successfully!");
+        } else if (!result?.cancelled) showToast(result?.error || "Could not create silent video.");
+      };
+      try { window.MoriMainBridge.pickSilentVideo(callbackId); }
+      catch (error) {
+        delete window.__moriSilentVideoCallbacks[callbackId];
+        muteVideoBtn.disabled = false;
+        muteVideoLoader?.classList.add("hidden");
+        showToast(error?.message || "Could not open video picker.");
+      }
+      return;
+    }
+
+    try {
+      setProcessingMessage(muteVideoLoader, "Recording a silent WebM copy locally...");
+      const output = await recordVideoFromFile(selectedVideoFile, null, (progress) => {
+        if (progress?.message) setProcessingMessage(muteVideoLoader, progress.message);
+      });
+      const fileName = getSelectedBaseName() + "_silent.webm";
+      downloadProcessedBlob(output.blob, fileName);
+      if (muteVideoResult) {
+        muteVideoResult.textContent = "Created " + fileName + " (WebM; browser re-encodes the video).";
+        muteVideoResult.classList.remove("hidden");
+      }
+    } catch (error) {
+      showToast(error?.message || "Could not create silent video.");
+    } finally {
+      muteVideoBtn.disabled = false;
+      muteVideoLoader?.classList.add("hidden");
+    }
+  });
+
+  spleeterVideoBtn?.addEventListener("click", async () => {
+    const isNative = !!(window.MoriMainBridge?.pickVideoWithoutMusic && window.Capacitor?.isNativePlatform?.());
+    if (!isNative && !selectedVideoFile) {
+      showToast("Choose a video file first.");
+      fileInput?.click();
+      return;
+    }
+    triggerHaptic("medium");
+    spleeterVideoBtn.disabled = true;
+    spleeterVideoLoader?.classList.remove("hidden");
+    spleeterVideoResult?.classList.add("hidden");
+
+    if (isNative) {
+      window.__moriSpleeterVideoCallbacks = window.__moriSpleeterVideoCallbacks || {};
+      const callbackId = "spleeter_video_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+      window.__moriSpleeterVideoCallbacks[callbackId] = (rawResult) => {
+        let result;
+        try { result = typeof rawResult === "string" ? JSON.parse(rawResult) : rawResult; }
+        catch (_) { result = { success: false, error: "Invalid response from Android." }; }
+        spleeterVideoBtn.disabled = false;
+        spleeterVideoLoader?.classList.add("hidden");
+        if (result?.success) {
+          const savedPath = result.location || result.uri || "";
+          const fileName = result.fileName || "video-without-music.mp4";
+          if (spleeterVideoResult) {
+            spleeterVideoResult.textContent = "Saved " + fileName + " to Movies/Mori/Without Music";
+            spleeterVideoResult.classList.remove("hidden");
+          }
+          window.dispatchEvent(new CustomEvent("mori_file_saved", {
+            detail: {
+              url: "mori-tool://spleeter-video/" + Date.now() + "/" + encodeURIComponent(fileName),
+              sourceUrl: "mori-tool://spleeter-video", path: savedPath,
+              uri: result.uri || savedPath, title: fileName, type: "VIDEO"
+            }
+          }));
+          showToast("Video without music created successfully!");
+        } else if (!result?.cancelled) showToast(result?.error || "Could not create video without music.");
+      };
+      try { window.MoriMainBridge.pickVideoWithoutMusic(callbackId); }
+      catch (error) {
+        delete window.__moriSpleeterVideoCallbacks[callbackId];
+        spleeterVideoBtn.disabled = false;
+        spleeterVideoLoader?.classList.add("hidden");
+        showToast(error?.message || "Could not open video picker.");
+      }
+      return;
+    }
+
+    let playbackAudioContext = null;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) throw new Error("Web Audio API is not supported in this browser.");
+      playbackAudioContext = new AudioCtx();
+      await playbackAudioContext.resume();
+      setProcessingMessage(spleeterVideoLoader, "Loading the local Spleeter model...");
+      const separated = await separateVideoAudioFile(selectedVideoFile, (progress) => {
+        if (progress?.message) setProcessingMessage(spleeterVideoLoader, progress.message);
+      }, { includeWav: false });
+      setProcessingMessage(spleeterVideoLoader, "Replacing the video's soundtrack and recording WebM...");
+      const output = await recordVideoFromFile(selectedVideoFile, separated.audioBuffer, (progress) => {
+        if (progress?.message) setProcessingMessage(spleeterVideoLoader, progress.message);
+      }, playbackAudioContext);
+      const fileName = getSelectedBaseName() + "_without_music.webm";
+      downloadProcessedBlob(output.blob, fileName);
+      if (spleeterVideoResult) {
+        spleeterVideoResult.textContent = "Created " + fileName + " with the separated vocals. Browser output is WebM.";
+        spleeterVideoResult.classList.remove("hidden");
+      }
+    } catch (error) {
+      showToast(error?.message || "Could not create video without music.");
+    } finally {
+      if (playbackAudioContext) { try { await playbackAudioContext.close(); } catch (_) {} }
+      spleeterVideoBtn.disabled = false;
+      spleeterVideoLoader?.classList.add("hidden");
+    }
+  });
+
+  spleeterAudioBtn?.addEventListener("click", async () => {
+    if (!selectedVideoFile) {
+      showToast("Choose a video file first.");
+      fileInput?.click();
+      return;
+    }
+    triggerHaptic("medium");
+    spleeterAudioBtn.disabled = true;
+    spleeterAudioLoader?.classList.remove("hidden");
+    spleeterAudioResult?.classList.add("hidden");
+    try {
+      setProcessingMessage(spleeterAudioLoader, "Loading the local Spleeter model...");
+      const separated = await separateVideoAudioFile(selectedVideoFile, (progress) => {
+        if (progress?.message) setProcessingMessage(spleeterAudioLoader, progress.message);
+      });
+      spleeterAudioBlob = separated.blob;
+      if (spleeterAudioPreview) spleeterAudioPreview.src = URL.createObjectURL(separated.blob);
+      if (spleeterAudioDetails) {
+        spleeterAudioDetails.textContent = formatTimestamp(separated.duration) + " · " +
+          formatBytes(separated.audioSize) + " · " + (separated.sampleRate / 1000).toFixed(1) +
+          " kHz WAV · vocals stem";
+      }
+      spleeterAudioResult?.classList.remove("hidden");
+      showToast("Vocals-only audio is ready.");
+    } catch (error) {
+      showToast(error?.message || "Could not separate vocals.");
+    } finally {
+      spleeterAudioBtn.disabled = false;
+      spleeterAudioLoader?.classList.add("hidden");
+    }
+  });
+
+  spleeterAudioSaveBtn?.addEventListener("click", async () => {
+    if (!spleeterAudioBlob) return;
+    const fileName = getSelectedBaseName() + "_vocals.wav";
+    if (window.Capacitor?.isNativePlatform?.()) {
+      spleeterAudioSaveBtn.disabled = true;
+      await saveBlobToMori(spleeterAudioBlob, fileName, "Download/Mori/Music", {
+        title: getSelectedBaseName() + " (Vocals Only)",
+        type: "MP3",
+        tool: "spleeter-vocals",
+      });
+      spleeterAudioSaveBtn.disabled = false;
+    } else {
+      downloadProcessedBlob(spleeterAudioBlob, fileName);
+    }
+  });
+
   saveBtn?.addEventListener("click", async () => {
     if (!extractedAudioBlob) return;
     triggerHaptic("medium");
-    const baseName = (selectedVideoFile?.name || "video_audio").replace(
-      /\.[^/.]+$/,
-      "",
-    );
+    const baseName = (selectedVideoFile?.name || "video_audio").replace(/\.[^/.]+$/, "");
     const fileName = `${baseName}.wav`;
     saveBtn.disabled = true;
     await saveBlobToMori(extractedAudioBlob, fileName, "Download/Mori/Music", {
@@ -1437,32 +1709,6 @@ function initExtractorController() {
       tool: "audio-extractor",
     });
     saveBtn.disabled = false;
-  });
-
-  toolCleanups.push(() => {
-    selectedVideoFile = null;
-    extractedAudioBlob = null;
-    if (fileInput) fileInput.value = "";
-    if (previewVideo) {
-      previewVideo.pause();
-      if (previewVideo.src && previewVideo.src.startsWith("blob:")) {
-        try {
-          URL.revokeObjectURL(previewVideo.src);
-        } catch (_) {}
-      }
-      previewVideo.src = "";
-    }
-    if (resultAudio) {
-      resultAudio.pause();
-      if (resultAudio.src && resultAudio.src.startsWith("blob:")) {
-        try {
-          URL.revokeObjectURL(resultAudio.src);
-        } catch (_) {}
-      }
-      resultAudio.src = "";
-    }
-    resultCard?.classList.add("hidden");
-    optionsCard?.classList.add("hidden");
   });
 }
 

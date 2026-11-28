@@ -1141,6 +1141,37 @@ export function renderResult(result, originalUrl) {
       downloadList.appendChild(pdfBtn);
     }
 
+    const selectionHeading = document.createElement("div");
+    selectionHeading.className = "download-options-heading";
+    selectionHeading.textContent = "Choose a format or quality (" + result.downloads.length + " option(s))";
+    downloadList.appendChild(selectionHeading);
+
+    const hasVideoDownload = String(result.type || "").toLowerCase() === "video" || result.downloads.some((item) => {
+      const type = String(item.type || "").toUpperCase();
+      const url = String(item.url || "").toLowerCase();
+      return /VIDEO|MP4|WEBM|MOV|MKV|\b\d{3,4}P\b/.test(type) ||
+        /\.(mp4|webm|mov|mkv|m4v)(\?|#|$)/i.test(url) ||
+        /\.(m3u8|mpd)(\?|#|$)/i.test(url);
+    });
+    if (hasVideoDownload) {
+      const processingNote = document.createElement("p");
+      processingNote.className = "download-processing-note";
+      processingNote.textContent = currentLang === "ar"
+        ? "اختيار أي جودة من القائمة أدناه ينزّل الفيديو بصوته الأصلي. وبعد التنزيل افتح أدوات المعالجة للوصول إلى: استخراج الصوت الأصلي فقط، أو استخراج الأصوات دون الموسيقى، أو إنشاء فيديو بالأصوات فقط، أو إنشاء فيديو صامت بحذف الصوت بالكامل. تعمل هذه الأدوات مع الفيديوهات المحمّلة من جميع المنصات المدعومة."
+        : "Choose any quality below to download the original video with its original audio. After that, open the processing tools to choose: original audio only, vocals without music, video with vocals and no music, or a completely silent video. These tools work with videos downloaded from all supported platforms.";
+      downloadList.appendChild(processingNote);
+
+      const openToolsBtn = document.createElement("button");
+      openToolsBtn.type = "button";
+      openToolsBtn.className = "tool-btn-primary download-processing-open";
+      openToolsBtn.textContent = currentLang === "ar" ? "فتح أدوات معالجة الفيديو" : "Open video processing tools";
+      openToolsBtn.addEventListener("click", () => {
+        const toolsNav = document.querySelector('.nav-item[data-page="tools"]');
+        if (toolsNav) toolsNav.click();
+      });
+      downloadList.appendChild(openToolsBtn);
+    }
+
     result.downloads.forEach((dl, index) => {
       const btn = document.createElement("button");
       btn.className = "dl-item";
