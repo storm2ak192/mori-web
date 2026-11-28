@@ -35,6 +35,7 @@ add_executable(mori-spleeter-wasm mori-spleeter-wasm.cc)
 target_link_libraries(mori-spleeter-wasm sherpa-onnx-core sherpa-onnx-c-api)
 target_link_options(mori-spleeter-wasm PRIVATE
   "-sMODULARIZE=1"
+  "-O1"
   "-sEXPORT_NAME=createMoriSpleeterModule"
   "-sENVIRONMENT=web,worker"
   "-sALLOW_MEMORY_GROWTH=1"
