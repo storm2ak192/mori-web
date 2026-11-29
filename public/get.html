@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mori Web - تحميل الفيديو</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Tahoma,sans-serif;background:#0f1117;color:#eee;display:flex;justify-content:center;padding:20px}
+main{width:100%;max-width:560px}h1{font-size:22px;margin:8px 0 18px}
+.card{background:#181b24;border-radius:14px;padding:16px;margin-bottom:14px}
+input[type=url]{width:100%;padding:13px;border-radius:10px;border:1px solid #333a4d;background:#0f1117;color:#fff;font-size:16px;direction:ltr}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:12px 16px;background:#d9778a;color:#fff;font-weight:600}
+button:disabled{opacity:.45;cursor:not-allowed}button.sec{background:#2a3042}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.row>*{flex:1}
+.chip{padding:10px 12px;border-radius:10px;background:#2a3042;text-align:center;cursor:pointer;border:2px solid transparent;flex:1 1 40%}
+.chip.on{border-color:#d9778a;background:#3a2a33}.chip.off{opacity:.4;cursor:not-allowed}
+label.t{display:block;font-size:13px;color:#9aa3b8;margin:12px 0 4px}
+.info{display:flex;gap:12px;align-items:center}.info img{width:96px;height:60px;object-fit:cover;border-radius:8px;background:#000}
+.info b{font-size:15px;display:block}.muted{color:#9aa3b8;font-size:13px}
+.bar{height:8px;background:#2a3042;border-radius:6px;overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;width:0;background:#d9778a;transition:width .3s}
+.err{color:#ff8a8a;margin-top:10px}video,audio{width:100%;border-radius:10px;margin-top:10px;background:#000}
+a.dl{display:block;text-align:center;text-decoration:none;color:#fff;background:#2e8b57;padding:12px;border-radius:10px;margin-top:10px;font-weight:600}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>تحميل الفيديو</h1>
+<div class="card">
+ <input id="url" type="url" placeholder="الصق رابط الفيديو هنا" autocomplete="off">
+ <div class="row"><button id="check">تحليل الرابط</button></div>
+ <div id="err1" class="err" hidden></div>
+</div>
+<div class="card" id="opts" hidden>
+ <div class="info"><img id="thumb" alt=""><div><b id="title"></b><span class="muted" id="meta"></span></div></div>
+ <label class="t">النوع</label>
+ <div class="row" id="modes">
+  <div class="chip on" data-mode="video">فيديو كامل</div>
+  <div class="chip" data-mode="audio">صوت فقط</div>
+  <div class="chip" data-mode="video-nomusic">فيديو بدون موسيقى</div>
+  <div class="chip" data-mode="audio-nomusic">صوت بدون موسيقى</div>
+ </div>
+ <div id="nmnote" class="muted" hidden style="margin-top:6px"></div>
+ <div id="qwrap"><label class="t">الجودة</label><div class="row" id="quals"></div></div>
+ <div class="row"><button id="watch" class="sec">مشاهدة</button><button id="dl">تحميل</button></div>
+ <div id="prog" hidden><div class="muted" id="ptext"></div><div class="bar"><i id="pbar"></i></div></div>
+ <div id="err2" class="err" hidden></div>
+</div>
+<div class="card" id="out" hidden>
+ <div id="player"></div>
+ <a id="save" class="dl" hidden>حفظ الملف</a>
+</div>
+</main>
+<script type="module" src="js/get.js"></script>
+</body>
+</html>
